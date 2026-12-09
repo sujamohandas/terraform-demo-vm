@@ -34,7 +34,8 @@ resource "ibm_is_subnet" "subnet" {
 # SSH key
 ############################
 resource "tls_private_key" "ssh" {
-  algorithm = "ED25519"
+  algorithm = "RSA"
+  rsa_bits  = 4096
 }
 
 resource "ibm_is_ssh_key" "key" {
@@ -55,7 +56,7 @@ module "security_group" {
 
   security_group_name = "${var.vsi_name}-sg"
   vpc_id              = data.ibm_is_vpc.vpc.id
-  resource_group      = var.resource_group_name
+  resource_group      = data.ibm_resource_group.rg.id
   resource_tags       = local.tags
 
   security_group_rules = [

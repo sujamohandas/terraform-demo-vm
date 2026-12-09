@@ -7,7 +7,7 @@ Creates a lightweight Ubuntu VSI in IBM Cloud `us-east`, inside an existing reso
 | Name | `demo-vm` |
 | Profile | `bx2-4x16` (4 vCPU, 16 GB RAM) |
 | Image | Ubuntu (`var.image_name`) |
-| SSH key | Generated (ED25519), registered in IBM Cloud |
+| SSH key | Generated (RSA 4096), registered in IBM Cloud |
 | Security group | Inbound TCP 22 from `var.ssh_ingress_cidr` (default `0.0.0.0/0`); outbound TCP 80 only |
 
 Also created: a subnet in the existing VPC (needed to place the VSI) and a floating IP (for SSH from the internet).
