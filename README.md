@@ -55,19 +55,67 @@ flowchart LR
 
 ## Sentinel policy
 
-Source: [`sentinel-policies/vsi-policy.sentinel`](sentinel-policies/vsi-policy.sentinel), config in
-[`sentinel-policies/sentinel.hcl`](sentinel-policies/sentinel.hcl). Enforcement level: **hard-mandatory** (cannot be overridden).
+Sentinel is HashiCorp's policy-as-code framework. HCP Terraform evaluates the policy against the **plan** after
+`terraform plan` and before `apply`. If a hard-mandatory policy fails, the run stops and nothing is created.
 
-- **Memory:** reads the memory from the profile name (`<family>-<vCPU>x<memoryGB>`) and fails any VSI under 16 GB.
-- **Tags:** every `ibm_is_instance`, `ibm_is_subnet`, `ibm_is_ssh_key`, `ibm_is_security_group` and
-  `ibm_is_floating_ip` being created or updated must have a tag matching `dept:<value>`.
-- Both checks run on every plan, so all violations are printed together.
+### The two rules
 
-The organisation allows only one mandatory policy, so both rules live in one policy file. It is held in the
-policy set `ibm-cloud-policy`, which is attached to this workspace only.
+| # | Rule | How it is checked |
+|---|---|---|
+| 1 | A VSI must have at least **16 GB** memory | Reads memory from the profile name (`<family>-<vCPU>x<memoryGB>`, e.g. `bx2-4x16` is 16 GB). A profile that does not match the pattern counts as non-compliant. |
+| 2 | Taggable resources must carry a **`dept:<value>`** tag | Checks `ibm_is_instance`, `ibm_is_subnet`, `ibm_is_ssh_key`, `ibm_is_security_group` and `ibm_is_floating_ip` for a tag matching `^dept:.+$`. |
 
-**Important:** the policy source in this repo is not synced automatically. If you edit the file, re-upload it to the
-policy set in HCP Terraform.
+Both rules apply only to resources being **created or updated** in the plan. Both are evaluated up front, so a run
+with several violations reports all of them, not just the first.
+
+### Files
+
+| File | Purpose |
+|---|---|
+| [`sentinel-policies/vsi-policy.sentinel`](sentinel-policies/vsi-policy.sentinel) | The policy code (imports `tfplan/v2`) |
+| [`sentinel-policies/sentinel.hcl`](sentinel-policies/sentinel.hcl) | Policy config: name `vsi-policy`, enforcement level `hard-mandatory` |
+
+### Enforcement level
+
+**hard-mandatory**: a failure cannot be overridden, even by an organisation owner. The only fix is to correct the
+configuration, or change the policy.
+
+### How it is deployed in HCP Terraform
+
+- The organisation `eelab-automation` is limited to **one policy set and one mandatory policy**. A new policy set
+  was rejected (403), so the existing set `ibm-cloud-policy` was reused.
+- Both rules were combined into **one** policy, because only one mandatory policy is allowed. The body of the
+  existing `resource-policy` was replaced with `vsi-policy.sentinel`. In HCP Terraform it is still listed as
+  `resource-policy`, although the file here is named `vsi-policy`.
+- The set was changed to be **scoped to this workspace only** (`ibm-vsi-workshop-demo-bob`), not global. It was
+  detached from the `teksystems` project and from `ibm-vsi-terraform-demo`, so other workspaces are no longer
+  affected by it.
+- The old `tag-policy` in the same set remains **advisory**, because the organisation cannot hold a second
+  mandatory policy. The tag rule is now enforced by the combined policy.
+- The original policies were backed up before the change.
+
+### How it was tested
+
+| Plan | Result |
+|---|---|
+| Compliant plan, profile `bx2-4x16`, `dept` tag set | Passes, run continues |
+| Deliberate non-compliant plan-only run, profile `cx2-2x4` (2 vCPU, 4 GB) | **Hard-failed**: `VIOLATION: ibm_is_instance.vsi uses profile 'cx2-2x4'; it must have at least 16 GB memory` |
+
+The non-compliant test was a plan-only run, so nothing was created. The profile was then set back to `bx2-4x16`.
+po Only the memory rule was tested with a deliberate failure. The tag rule is covered by the compliant runs (all
+resources carry `dept:engineering`), but a missing-tag failure was not run.
+
+### Try it yourself
+
+Set the workspace variable `profile` to `cx2-2x4` and queue a **plan-only** run. It fails the policy check. Set it
+back to `bx2-4x16` afterwards. For the tag rule, remove a `dept` tag from a resource in [`main.tf`](main.tf) and
+plan the same way.
+
+### Keeping the policy in sync
+
+The policy source in this repo is **not synced automatically** to HCP Terraform, because the policy set has no VCS
+source. If you edit `vsi-policy.sentinel`, re-upload it to the policy set (UI or API), otherwise HCP Terraform
+keeps enforcing the old version.
 
 ## What was achieved
 
