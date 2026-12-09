@@ -43,9 +43,9 @@ variable "vsi_name" {
 }
 
 variable "profile" {
-  description = "Instance profile. cx2-2x4 = 2 vCPU, 4 GB RAM."
+  description = "Instance profile. bx2-4x16 = 4 vCPU, 16 GB RAM (org policy requires at least 16 GB)."
   type        = string
-  default     = "cx2-2x4"
+  default     = "bx2-4x16"
 }
 
 variable "image_name" {

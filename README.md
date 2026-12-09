@@ -5,7 +5,7 @@ Creates a lightweight Ubuntu VSI in IBM Cloud `us-east`, inside an existing reso
 | Item | Value |
 |---|---|
 | Name | `demo-vm` |
-| Profile | `cx2-2x4` (2 vCPU, 4 GB RAM) |
+| Profile | `bx2-4x16` (4 vCPU, 16 GB RAM) |
 | Image | Ubuntu (`var.image_name`) |
 | SSH key | Generated (ED25519), registered in IBM Cloud |
 | Security group | Inbound TCP 22 from `var.ssh_ingress_cidr` (default `0.0.0.0/0`); outbound TCP 80 only |
