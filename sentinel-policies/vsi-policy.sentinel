@@ -1,0 +1,87 @@
+# VSI guardrails (hard-mandatory), combined into one policy because the
+# organization allows only one mandatory policy:
+#   1. Every VSI must have at least 16 GB of memory (e.g. bx2-4x16).
+#   2. Every taggable IBM Cloud resource must carry a "dept:<value>" tag.
+#
+# IBM profile names follow <family>-<vCPU>x<memoryGB>, so memory is read from
+# the part after the last "-" and the "x".
+
+import "tfplan/v2" as tfplan
+import "strings"
+
+min_memory_gb = 16
+
+taggable_types = [
+	"ibm_is_instance",
+	"ibm_is_subnet",
+	"ibm_is_ssh_key",
+	"ibm_is_security_group",
+	"ibm_is_floating_ip",
+]
+
+# Resources being created or updated in this plan
+changed = filter tfplan.resource_changes as _, rc {
+	rc.mode is "managed" and
+	(rc.change.actions contains "create" or rc.change.actions contains "update")
+}
+
+vsis = filter changed as _, rc {
+	rc.type is "ibm_is_instance"
+}
+
+taggable = filter changed as _, rc {
+	rc.type in taggable_types
+}
+
+# Returns memory in GB, or -1 if the profile name does not follow the pattern.
+memory_gb = func(profile) {
+	parts = strings.split(profile, "-")
+	size = parts[length(parts) - 1]
+	if not (size matches "^[0-9]+x[0-9]+$") {
+		return -1
+	}
+	return int(strings.split(size, "x")[1])
+}
+
+has_dept_tag = func(tags) {
+	if tags is null {
+		return false
+	}
+	for tags as t {
+		if t matches "^dept:.+$" {
+			return true
+		}
+	}
+	return false
+}
+
+validate_memory = func() {
+	result = true
+	for vsis as address, rc {
+		profile = rc.change.after.profile else ""
+		if memory_gb(profile) < min_memory_gb {
+			print("VIOLATION:", address, "uses profile '" + profile + "'; it must have at least",
+				min_memory_gb, "GB memory (e.g. bx2-4x16).")
+			result = false
+		}
+	}
+	return result
+}
+
+validate_tags = func() {
+	result = true
+	for taggable as address, rc {
+		tags = rc.change.after.tags else []
+		if not has_dept_tag(tags) {
+			print("VIOLATION:", address, "must have a tag in the form 'dept:<value>'.")
+			result = false
+		}
+	}
+	return result
+}
+
+# Evaluate both up front so every violation is printed, not just the first.
+memory_ok = validate_memory()
+tags_ok = validate_tags()
+
+main = rule { memory_ok and tags_ok }
