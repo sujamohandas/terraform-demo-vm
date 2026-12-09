@@ -1,0 +1,15 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+# Do NOT put ibmcloud_api_key here. Set TF_VAR_ibmcloud_api_key locally, or add it as a
+# sensitive variable in your HCP Terraform workspace.
+
+resource_group_name = "my-resource-group" # existing resource group
+vpc_name            = "my-vpc"            # existing VPC, in the same region as "region"
+dept                = "engineering"       # becomes the tag dept:engineering
+
+# Optional (defaults shown)
+# region           = "us-east"
+# zone             = "us-east-1"
+# vsi_name         = "demo-vm"
+# profile          = "bx2-4x16"                          # must have at least 16 GB for the Sentinel policy
+# image_name       = "ibm-ubuntu-24-04-3-minimal-amd64-1"
+# ssh_ingress_cidr = "0.0.0.0/0"                         # restrict to your own IP/range where possible

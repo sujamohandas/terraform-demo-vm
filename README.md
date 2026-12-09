@@ -40,7 +40,45 @@ flowchart LR
     E --> G[IBM Cloud us-east<br/>VSI + subnet + SG + FIP]
 ```
 
-## What was done
+## Prerequisites and quick start
+
+Anyone can reuse this repo. The names `eelab-automation` and `ibm-vsi-workshop-demo-bob` used below are examples
+from the original workshop setup; replace them with your own.
+
+### Prerequisites
+
+| Need | Notes |
+|---|---|
+| IBM Cloud account and API key | The VSI, subnet, SSH key, security group and floating IP are created in your account. |
+| An existing **resource group** and **VPC** | Looked up by name, **not** created. The VPC must be in `region` and have an address prefix in `zone`. |
+| Terraform 1.5.0 or later | Providers `IBM-Cloud/ibm` (2.x) and `hashicorp/tls` (4.x) are installed by `terraform init`. |
+| An HCP Terraform organisation | Required for the Sentinel policy. Policy enforcement needs an HCP Terraform plan that includes it. Not needed if you only want the VM. |
+
+### 1. Point the code at your workspace
+
+[`versions.tf`](versions.tf) has a `cloud` block hardcoded to the workshop organisation and workspace. Before
+`terraform init`, change `organization` and `workspaces.name` to yours. To run with local state instead, delete
+the whole `cloud { ... }` block.
+
+### 2. Provide the inputs
+
+Copy [`terraform.tfvars.example`](terraform.tfvars.example) to `terraform.tfvars` (git-ignored) and fill in
+`resource_group_name`, `vpc_name` and `dept`. Do **not** put the API key in the file.
+
+- **HCP Terraform workspace:** add the same values as Terraform variables, and add `ibmcloud_api_key` as a **sensitive** variable.
+- **Local run:** `$env:TF_VAR_ibmcloud_api_key = "<your IBM Cloud API key>"`
+
+### 3. Deploy
+
+Run `terraform init`, `terraform plan`, `terraform apply` (see [Run it yourself](#run-it-yourself)). The VM is
+reachable over SSH once the apply finishes; see [Connect to the VM](#connect-to-the-vm).
+
+### 4. Add the Sentinel policy (optional)
+
+This is a separate step and is **not** done by `terraform apply`. See
+[Set up the policy in your own organisation](#set-up-the-policy-in-your-own-organisation).
+
+## What was done (reference setup)
 
 1. Created the HCP Terraform workspace `ibm-vsi-workshop-demo-bob` in org `eelab-automation`, project `teksystems`.
 2. Linked it to this GitHub repo (branch `main`, repo root as working directory) through a GitHub OAuth connection.
@@ -80,9 +118,24 @@ with several violations reports all of them, not just the first.
 **hard-mandatory**: a failure cannot be overridden, even by an organisation owner. The only fix is to correct the
 configuration, or change the policy.
 
-### How it is deployed in HCP Terraform
+### Set up the policy in your own organisation
 
-- The organisation `eelab-automation` is limited to **one policy set and one mandatory policy**. A new policy set
+Sentinel only runs in HCP Terraform, so the policy must be attached to your workspace.
+
+1. In HCP Terraform, open your organisation **Settings > Policy sets > Connect a new policy set**.
+2. Choose **GitHub** and select your copy of this repo, then set the **Policies path** to `sentinel-policies`.
+   HCP Terraform reads [`sentinel.hcl`](sentinel-policies/sentinel.hcl) from that folder and picks up the policy.
+   (Alternatively, create a policy set without VCS and upload `sentinel.hcl` and `vsi-policy.sentinel` yourself.)
+3. Set the scope to **selected workspaces** and choose only your workspace. Use *global* only if you want every
+   workspace in the organisation checked.
+4. Queue a plan-only run to confirm it. A compliant plan passes. To see it fail, follow [Try it yourself](#try-it-yourself).
+
+Other organisations may not have the one-mandatory-policy limit described below. If yours does not, you can split the
+two rules into separate policies.
+
+### How it is deployed in HCP Terraform (reference setup)
+
+- The workshop organisation `eelab-automation` is limited to **one policy set and one mandatory policy**. A new policy set
   was rejected (403), so the existing set `ibm-cloud-policy` was reused.
 - Both rules were combined into **one** policy, because only one mandatory policy is allowed. The body of the
   existing `resource-policy` was replaced with `vsi-policy.sentinel`. In HCP Terraform it is still listed as
@@ -125,16 +178,12 @@ keeps enforcing the old version.
   `VIOLATION: ibm_is_instance.vsi uses profile 'cx2-2x4'; it must have at least 16 GB memory`. A compliant plan passes.
 - Secrets stay out of Git: the API key is a sensitive workspace variable and `terraform.tfvars` is git-ignored.
 
-## Run it yourself (local)
+## Run it yourself
+
+Complete [Prerequisites and quick start](#prerequisites-and-quick-start) steps 1 and 2 first.
 
 ```powershell
-$env:IC_API_KEY = "<your IBM Cloud API key>"
-
-# terraform.tfvars (git-ignored)
-#   resource_group_name = "my-rg"
-#   vpc_name            = "my-vpc"
-#   dept                = "engineering"
-#   ibmcloud_api_key    = "..."   # or set TF_VAR_ibmcloud_api_key
+$env:TF_VAR_ibmcloud_api_key = "<your IBM Cloud API key>"   # never commit this
 
 terraform init
 terraform plan
